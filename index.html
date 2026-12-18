@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f7fc">
+  <title>BIRD 3 Config Builder</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <div class="topline"><span class="mark">B3</span> BIRD routing workbench</div>
+    <h1>Build your BIRD 3 config.</h1>
+    <p class="intro">A guided way to set up routing, connect upstreams, and keep a close eye on what your router will advertise. Configure the essentials first, then review the live BIRD config.</p>
+    <nav class="setup-steps" aria-label="Configuration steps">
+      <a href="#routerSettings"><span>1</span> Router identity</a>
+      <a href="#protocols"><span>2</span> Routing protocols</a>
+      <a href="#bgpSection"><span>3</span> BGP &amp; multihoming</a>
+      <a href="#preview"><span>4</span> Review config</a>
+    </nav>
+    <section class="quickstart" aria-label="Quick start example">
+      <span class="quickstart-icon" aria-hidden="true">
+        <img class="icon" src="icons/sparkles.svg" alt="" aria-hidden="true">
+      </span>
+      <div>
+        <h2>Want to see a working shape first?</h2>
+        <p>Adds a clearly labeled sample upstream with exports disabled. Add your allow-list before choosing to announce prefixes.</p>
+      </div>
+      <button class="example-button" id="loadBgpExample" type="button"><img class="icon" src="icons/plus.svg" alt="" aria-hidden="true">Add sample upstream</button>
+    </section>
+
+    <div class="layout">
+      <section class="stack" aria-label="Configuration options">
+        <section class="card builder-only step-anchor" id="routerSettings">
+          <div class="card-head">
+            <div class="section-title">
+              <span class="section-icon" aria-hidden="true"><img class="icon" src="icons/router.svg" alt="" aria-hidden="true"></span>
+              <div><div class="eyebrow">01 / Router</div><h2>Global settings</h2></div>
+            </div>
+          </div>
+          <div class="card-body grid-two">
+            <div class="field">
+              <label for="routerId">Router ID</label>
+              <input id="routerId" type="text" inputmode="decimal" value="192.0.2.1" placeholder="192.0.2.1" autocomplete="off">
+              <p class="hint">IPv4-format identifier for this BIRD router, even on an IPv6-only network. Choose one unique within your routing domain.</p>
+            </div>
+            <div class="field">
+              <label for="logTarget">Log target</label>
+              <select id="logTarget">
+                <option value="syslog all">Syslog (all)</option>
+                <option value="stderr all">Standard error (all)</option>
+                <option value="">Disabled</option>
+              </select>
+              <p class="hint">Syslog and stderr send all BIRD log messages to the selected destination; Disabled omits this setting.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card protocol builder-only step-anchor" id="protocols" data-protocol="device">
+          <div class="card-head">
+            <div class="protocol-title"><span class="protocol-icon" aria-hidden="true"><img class="icon" src="icons/device.svg" alt="" aria-hidden="true"></span><div><h3>Device</h3><p>Discover network interfaces.</p></div></div>
+            <label class="switch" aria-label="Enable Device protocol"><input id="deviceEnabled" type="checkbox" checked><span></span></label>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <label for="scanTime">Interface scan interval (seconds)</label>
+              <input id="scanTime" type="number" min="1" max="3600" value="10">
+              <p class="hint">How often BIRD checks for interface changes. A lower interval notices changes sooner, with more frequent checks.</p>
+            </div>
+          </div>
+          <details class="guide">
+            <summary>What does Device do? See an example</summary>
+            <div class="guide-content">
+              <p>The Device protocol discovers interfaces and their link state. It does not itself add connected routes; use Direct for that.</p>
+              <pre><code>protocol device {
+    scan time 10;
+}</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="card protocol builder-only" id="directSection" data-protocol="direct">
+          <div class="card-head">
+            <div class="protocol-title"><span class="protocol-icon" aria-hidden="true"><img class="icon" src="icons/direct.svg" alt="" aria-hidden="true"></span><div><h3>Direct</h3><p>Import directly connected routes.</p></div></div>
+            <label class="switch" aria-label="Enable Direct protocol"><input id="directEnabled" type="checkbox" checked><span></span></label>
+          </div>
+          <div class="card-body options">
+            <div class="field">
+              <label for="directInterface">Interface name or pattern</label>
+              <input id="directInterface" type="text" value="*" placeholder="* or eth0">
+              <p class="hint">Use * to match all interfaces, or enter an interface name.</p>
+            </div>
+            <div class="check-row">
+              <label class="check"><input id="directIpv4" type="checkbox" checked> IPv4</label>
+              <label class="check"><input id="directIpv6" type="checkbox" checked> IPv6</label>
+            </div>
+          </div>
+          <details class="guide">
+            <summary>What does Direct do? See an example</summary>
+            <div class="guide-content">
+              <p>Imports routes for networks configured directly on matching interfaces. The wildcard <code>*</code> matches every interface; narrow it if only some links should be included.</p>
+              <pre><code>protocol direct {
+    ipv4;
+    ipv6;
+    interface "*";
+}</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="card protocol builder-only" id="bfdSection" data-protocol="bfd">
+          <div class="card-head">
+            <div class="protocol-title"><span class="protocol-icon" aria-hidden="true"><img class="icon" src="icons/pulse.svg" alt="" aria-hidden="true"></span><div><h3>BFD</h3><p>Fast liveness detection for enabled neighbors.</p></div></div>
+            <label class="switch" aria-label="Enable BFD protocol"><input id="bfdEnabled" type="checkbox"><span></span></label>
+          </div>
+          <div class="card-body options">
+            <div class="field">
+              <label for="bfdInterface">Interface name or pattern</label>
+              <input id="bfdInterface" type="text" value="*" placeholder="* or eth0" autocomplete="off">
+              <p class="hint">The BFD protocol must be enabled here and on each BGP session that should use it.</p>
+            </div>
+            <div class="grid-two">
+              <div class="field"><label for="bfdMinRx">Minimum receive interval (ms)</label><input id="bfdMinRx" type="number" min="1" max="60000" value="100"></div>
+              <div class="field"><label for="bfdMinTx">Minimum transmit interval (ms)</label><input id="bfdMinTx" type="number" min="1" max="60000" value="100"></div>
+              <div class="field"><label for="bfdIdleTx">Idle transmit interval (ms)</label><input id="bfdIdleTx" type="number" min="1" max="60000" value="500"></div>
+              <div class="field"><label for="bfdMultiplier">Detection multiplier</label><input id="bfdMultiplier" type="number" min="1" max="255" value="3"></div>
+            </div>
+          </div>
+          <details class="guide">
+            <summary>What does BFD do? See an example</summary>
+            <div class="guide-content">
+              <p>BFD detects path failures faster than normal BGP keepalives. Enable the protocol and the per-neighbor checkbox; both sides and the network path must support BFD.</p>
+              <pre><code>protocol bfd {
+    interface "*" {
+        min rx interval 100 ms;
+        min tx interval 100 ms;
+        idle tx interval 500 ms;
+        multiplier 3;
+    };
+}</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="card protocol builder-only" id="kernelSection" data-protocol="kernel">
+          <div class="card-head">
+            <div class="protocol-title"><span class="protocol-icon" aria-hidden="true"><img class="icon" src="icons/kernel.svg" alt="" aria-hidden="true"></span><div><h3>Kernel</h3><p>Exchange routes with the operating system.</p></div></div>
+            <label class="switch" aria-label="Enable Kernel protocol"><input id="kernelEnabled" type="checkbox" checked><span></span></label>
+          </div>
+          <div class="card-body options">
+            <div class="check-row">
+              <label class="check"><input id="kernelIpv4" type="checkbox" checked> IPv4</label>
+              <label class="check"><input id="kernelIpv6" type="checkbox"> IPv6</label>
+            </div>
+            <div class="grid-two">
+              <div class="field">
+                <label for="kernelImport">Import routes</label>
+                <select id="kernelImport"><option value="none">None</option><option value="all">All</option></select>
+                <p class="hint">Routes read from the operating-system routing table.</p>
+              </div>
+              <div class="field">
+                <label for="kernelExport">Export routes</label>
+                <select id="kernelExport"><option value="all">All</option><option value="none">None</option></select>
+                <p class="hint">Routes BIRD writes to the operating-system routing table.</p>
+              </div>
+            </div>
+          </div>
+          <details class="guide">
+            <summary>What does Kernel do? See an example</summary>
+            <div class="guide-content">
+              <p>Exchanges routes between BIRD and the operating system. This example ignores routes coming from the kernel and exports BIRD's routes to it.</p>
+              <pre><code>protocol kernel {
+    ipv4 {
+        import none;
+        export all;
+    };
+}</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="card protocol builder-only" id="staticSection" data-protocol="static">
+          <div class="card-head">
+            <div class="protocol-title"><span class="protocol-icon" aria-hidden="true"><img class="icon" src="icons/location.svg" alt="" aria-hidden="true"></span><div><h3>Static routes</h3><p>Declare routes directly in the configuration.</p></div></div>
+            <label class="switch" aria-label="Enable Static protocol"><input id="staticEnabled" type="checkbox"><span></span></label>
+          </div>
+          <div class="card-body options">
+            <div class="check-row">
+              <label class="check"><input id="staticIpv4" type="checkbox" checked> IPv4</label>
+              <label class="check"><input id="staticIpv6" type="checkbox" checked> IPv6</label>
+            </div>
+            <div class="field">
+              <label for="staticRoutes">Routes (one per line)</label>
+              <textarea id="staticRoutes" spellcheck="false" placeholder="203.0.113.0/24 via 192.0.2.254&#10;2001:db8:1::/48 blackhole"></textarea>
+              <p class="hint route-help">Format: network via gateway, or network followed by blackhole, unreachable, or prohibit.</p>
+            </div>
+          </div>
+          <details class="guide">
+            <summary>What are static routes? See an example</summary>
+            <div class="guide-content">
+              <p>Static routes are entered by you instead of learned from a peer. A route can point to a next-hop address or use a special route type such as blackhole.</p>
+              <pre><code>protocol static {
+    ipv4;
+    ipv6;
+    route 203.0.113.0/24 via 192.0.2.254;
+    route 2001:db8:1::/48 blackhole;
+}</code></pre>
+              <p>These documentation prefixes are examples only; replace them with prefixes and next hops appropriate to your network.</p>
+              <button class="example-button" id="loadStaticExample" type="button"><img class="icon" src="icons/plus.svg" alt="" aria-hidden="true">Insert sample routes into form</button>
+            </div>
+          </details>
+        </section>
+
+        <section class="card protocol builder-only step-anchor" id="bgpSection" data-protocol="bgp">
+          <div class="card-head">
+            <div class="protocol-title"><span class="protocol-icon" aria-hidden="true"><img class="icon" src="icons/peers.svg" alt="" aria-hidden="true"></span><div><h3>BGP sessions</h3><p>Add upstreams, IX peers, customers, and bilateral peers.</p></div></div>
+            <label class="switch" aria-label="Enable BGP protocol"><input id="bgpEnabled" type="checkbox"><span></span></label>
+          </div>
+          <div class="card-body options">
+            <p class="hint">Start with the prefixes your network owns. Every BGP session defaults to a generated allow-list filter; other routes are rejected. Local preference separately controls which upstream BIRD prefers for routes it learns.</p>
+            <section class="announcement-policy" aria-labelledby="announcementTitle">
+              <div class="announcement-heading">
+                <span class="announcement-icon" aria-hidden="true"><img class="icon" src="icons/shield-check.svg" alt="" aria-hidden="true"></span>
+                <div>
+                  <h4 id="announcementTitle">Your network's announced prefixes</h4>
+                  <p>These are the only routes the builder will let BGP advertise. Add one IPv4 or IPv6 CIDR per line.</p>
+                </div>
+              </div>
+              <label class="field" for="announcedPrefixes">
+                <span class="sr-only">Your announced prefixes</span>
+                <textarea id="announcedPrefixes" rows="3" placeholder="198.51.100.0/24&#10;2001:db8:1234::/48"></textarea>
+              </label>
+              <p class="announcement-summary" id="announcementSummary" aria-live="polite">No prefixes entered. BGP export stays blocked until you add an allow-list.</p>
+              <p class="hint">Filters are generated separately for IPv4 and IPv6 and end with <code>reject;</code>. Prefixes must also be present in BIRD's routing table. Keep this list to routes you are authorized to originate.</p>
+            </section>
+            <section class="multihoming-guide" id="multihomingGuide" aria-labelledby="multihomingTitle" hidden>
+              <div class="multihoming-head">
+                <span class="multihoming-icon" aria-hidden="true"><img class="icon" src="icons/multihoming.svg" alt="" aria-hidden="true"></span>
+                <div>
+                  <h4 id="multihomingTitle">Multi-upstream route preference</h4>
+                  <p>Set a preferred upstream and give the others a lower local preference for active/standby behavior.</p>
+                </div>
+              </div>
+              <div class="multihoming-controls">
+                <label class="field"><span>Preferred upstream</span>
+                  <select id="preferredUpstream"></select>
+                </label>
+                <label class="field"><span>Primary preference</span>
+                  <input id="primaryPreference" type="number" min="0" max="4294967295" value="200">
+                </label>
+                <label class="field"><span>Backup preference</span>
+                  <input id="backupPreference" type="number" min="0" max="4294967295" value="100">
+                </label>
+                <button class="button primary" id="applyFailover" type="button"><img class="icon" src="icons/arrow-right.svg" alt="" aria-hidden="true">Apply preferences</button>
+              </div>
+              <p class="multihoming-note">This affects route selection inside your AS, not outbound traffic load balancing. Every listed upstream must import the routes you want to compare. Preference is applied using BGP local preference.</p>
+              <p class="multihoming-result" id="multihomingResult" role="status" aria-live="polite"></p>
+            </section>
+            <p class="hint">Session cards are emitted in order. Use Move up / Move down to place custom or guided BGP protocols where you want them.</p>
+            <div class="peer-list" id="bgpPeers"></div>
+            <div class="session-actions">
+              <button class="button" id="addPeerButton" type="button"><img class="icon" src="icons/plus.svg" alt="" aria-hidden="true">Add guided session</button>
+              <button class="button" id="addCustomPeerButton" type="button">Write your own session</button>
+            </div>
+          </div>
+          <details class="guide">
+            <summary>What does BGP do? See an example</summary>
+            <div class="guide-content">
+              <p>Each BGP session connects to one neighbor. Use a separate session for each upstream, IX peer, customer, or bilateral peer. Choose Write your own session for BGP syntax that needs to stay in a specific position.</p>
+              <pre><code>filter export_announced_v4 {
+    if net ~ [ 203.0.113.0/24 ] then accept;
+    reject;
+}
+
+protocol bgp example_peer {
+    local as 64512;
+    neighbor 198.51.100.1 as 64496;
+    ipv4 {
+        import all;
+        export filter export_announced_v4;
+    };
+}</code></pre>
+              <p class="guide-note">The guided builder uses the shared announced-prefix allow-list to generate strict per-family export filters automatically. Every generated filter rejects routes not on that list; make sure each listed route exists in BIRD's routing table.</p>
+              <p>Entering a password enables TCP MD5 explicitly with <code>authentication md5;</code> and <code>password "replace-with-secret";</code>. Other optional settings include <code>multihop 64;</code> for a non-direct peer and <code>bfd;</code> when the global BFD protocol is enabled. Passwords are emitted in plain text; protect the config file.</p>
+              <p>The 198.51.100.0/24 address and AS numbers above are examples, not real peer settings.</p>
+            </div>
+          </details>
+          <template id="bgpPeerTemplate">
+            <article class="peer-session">
+              <div class="peer-session-head">
+                <strong data-peer-title>Session</strong>
+                <div class="session-card-actions">
+                  <button class="session-order-button" data-move-up type="button" aria-label="Move session up">Move up</button>
+                  <button class="session-order-button" data-move-down type="button" aria-label="Move session down">Move down</button>
+                  <button class="remove-peer" data-remove-peer type="button" aria-label="Remove this BGP session"><img class="icon" src="icons/trash.svg" alt="" aria-hidden="true"><span>Remove</span></button>
+                </div>
+              </div>
+              <div class="peer-field-group">
+                <h4>Session</h4>
+                <div class="grid-two">
+                  <label class="field">Session type
+                    <select data-field="role">
+                      <option value="upstream">Upstream</option>
+                      <option value="ix-peer">IX peer</option>
+                      <option value="route-server">IX route server</option>
+                      <option value="peer">Bilateral peer</option>
+                      <option value="customer">Customer</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                  <label class="field">Group / IX name <span class="hint">Optional</span>
+                    <input data-field="group" placeholder="e.g. Example IX" autocomplete="off">
+                  </label>
+                </div>
+              </div>
+              <div class="peer-field-group">
+                <h4>BIRD protocol</h4>
+                <label class="field">BIRD protocol name
+                  <input data-field="name" value="upstream1" autocomplete="off">
+                </label>
+              </div>
+              <div class="peer-field-group">
+                <h4>Neighbor</h4>
+                <div class="grid-two">
+                  <label class="field">Neighbor ASN
+                    <input data-field="neighborAs" type="number" min="1" max="4294967295" value="65002">
+                  </label>
+                  <label class="field">Neighbor IP
+                    <input data-field="address" value="198.51.100.1" autocomplete="off">
+                  </label>
+                </div>
+              </div>
+              <div class="peer-field-group">
+                <h4>Local router</h4>
+                <div class="grid-two">
+                  <label class="field">Local ASN
+                    <input data-field="localAs" type="number" min="1" max="4294967295" value="65001">
+                  </label>
+                  <label class="field">Local source address <span class="hint">Optional</span>
+                    <input data-field="source" placeholder="192.0.2.10" autocomplete="off">
+                  </label>
+                </div>
+              </div>
+              <div class="peer-field-group">
+                <h4>Authentication</h4>
+                <label class="field">BGP TCP MD5 password <span class="hint">Optional; entering it enables <code>authentication md5;</code>. Set the same secret on the peer. The config contains it as plain text, so protect the file.</span>
+                  <input data-field="password" type="password" autocomplete="new-password" maxlength="80">
+                </label>
+              </div>
+              <div class="peer-field-group">
+                <h4>Address families</h4>
+                <div class="field">
+                  <div class="check-row">
+                    <label class="check"><input data-field="ipv4" type="checkbox" checked> IPv4 unicast</label>
+                    <label class="check"><input data-field="ipv6" type="checkbox"> IPv6 unicast</label>
+                  </div>
+                </div>
+              </div>
+              <div class="peer-field-group">
+                <h4>Import / export routes</h4>
+                <div class="grid-two">
+                  <label class="field">Import routes <span class="hint">Accepted from this neighbor</span>
+                    <select data-field="import"><option value="all">All</option><option value="none">None</option></select>
+                  </label>
+                  <label class="field">Export routes <span class="hint">Advertised to this neighbor</span>
+                    <select data-field="export">
+                      <option value="announced">Advertise my allow-list</option>
+                      <option value="none">Do not export routes</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div class="peer-field-group">
+                <h4>Optional BGP settings</h4>
+                <label class="inline-check"><input data-field="multihop" type="checkbox"> Enable eBGP multihop</label>
+                <label class="inline-check"><input data-field="bfd" type="checkbox"> Enable BFD for this neighbor</label>
+                <label class="field">Local preference <span class="hint">Optional; higher values prefer this path when importing routes</span>
+                  <input data-field="localPref" type="number" min="0" max="4294967295" placeholder="e.g. 200">
+                </label>
+                <label class="field" data-ttl-field hidden>Multihop TTL
+                  <input data-field="ttl" type="number" min="2" max="255" value="64">
+                </label>
+              </div>
+            </article>
+          </template>
+          <template id="customPeerTemplate">
+            <article class="peer-session custom-peer-session" data-session-kind="custom">
+              <div class="peer-session-head">
+                <strong data-peer-title>Custom BGP session</strong>
+                <div class="session-card-actions">
+                  <button class="session-order-button" data-move-up type="button" aria-label="Move custom session up">Move up</button>
+                  <button class="session-order-button" data-move-down type="button" aria-label="Move custom session down">Move down</button>
+                  <button class="remove-peer" data-remove-peer type="button" aria-label="Remove this custom BGP session"><img class="icon" src="icons/trash.svg" alt="" aria-hidden="true"><span>Remove</span></button>
+                </div>
+              </div>
+              <p class="hint">This BGP block is emitted here, in the same order as the session cards. Keep it to one named <code>protocol bgp</code> block. Custom sessions are emitted verbatim and bypass the guided export allow-list; review their export rules carefully.</p>
+              <label class="field">Custom BIRD BGP protocol
+                <textarea class="advanced-config" data-field="customConfig" spellcheck="false" placeholder="protocol bgp my_custom_peer {&#10;    local as 64512;&#10;    neighbor 192.0.2.2 as 64496;&#10;    ipv4 { import all; export none; };&#10;}"></textarea>
+              </label>
+            </article>
+          </template>
+        </section>
+        <section class="card" id="translatorSection">
+          <div class="card-head">
+            <div class="section-title">
+              <span class="section-icon" aria-hidden="true"><img class="icon" src="icons/translate.svg" alt="" aria-hidden="true"></span>
+              <div><div class="eyebrow">Migration helper</div><h2>Import or translate a config</h2></div>
+            </div>
+          </div>
+          <div class="card-body options">
+            <p class="hint">Paste a BIRD 3 config: builder configs restore supported settings as editable fields, while other BIRD 3 configs load natively and automatically split mixed-family Kernel and Static protocols. BIRD 2 configs load as native drafts; when IPv4 and IPv6 scripts are combined, mixed-family Kernel and Static protocols are split too. BIRD 1 and FRR convert common BGP settings on a best-effort basis.</p>
+            <div class="field">
+              <label for="sourceFormat">Source format</label>
+              <select id="sourceFormat">
+                <option value="bird3-builder">BIRD 3 (auto-detect and repair)</option>
+                <option value="bird3-native">BIRD 3 (force full native mode)</option>
+                <option value="bird1">BIRD 1.x (BGP conversion)</option>
+                <option value="bird2">BIRD 2.x (full-config draft)</option>
+                <option value="frr">FRR (vtysh running-config)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sourceFile">Choose a configuration file</label>
+              <input id="sourceFile" type="file" accept=".bird,.conf,.cfg,.frr,.txt,text/plain">
+              <span class="hint">The file is loaded locally into the source box. Confirm the source format, then choose Import / repair config.</span>
+            </div>
+            <div class="field">
+              <label for="sourceConfig">Source configuration</label>
+              <textarea id="sourceConfig" spellcheck="false" placeholder="router bgp 64512&#10; bgp router-id 192.0.2.10&#10; neighbor 198.51.100.1 remote-as 64496&#10;!"></textarea>
+            </div>
+            <div class="translator-actions">
+              <button class="button primary" id="translateButton" type="button">Import / repair config</button>
+              <button class="button" id="clearSourceButton" type="button">Clear source</button>
+              <label class="inline-check"><input id="appendTranslations" type="checkbox" checked> Append to existing config/sessions</label>
+            </div>
+            <p class="hint">BIRD 3 configs with builder metadata restore supported settings into the guided form; other BIRD 3 configs load natively and mixed-family Kernel/Static protocols are split automatically. BIRD 2 imports also split these protocols after combining scripts. Choose the full-config option to keep a builder config in native mode. BIRD 1/FRR imports convert common BGP settings only. Review the report and validate before deployment.</p>
+            <p class="translator-result" id="translatorResult" role="status" aria-live="polite"></p>
+          </div>
+        </section>
+        <section class="card" id="advancedSection">
+          <div class="card-head">
+            <div class="section-title">
+              <span class="section-icon" aria-hidden="true"><img class="icon" src="icons/sliders.svg" alt="" aria-hidden="true"></span>
+              <div><div class="eyebrow">Advanced</div><h2>Native BIRD 3 configuration</h2></div>
+            </div>
+          </div>
+          <div class="card-body options">
+            <div class="field">
+              <label for="configMode">Configuration mode</label>
+              <select id="configMode">
+                <option value="builder">Guided builder + extra statements</option>
+                <option value="native">Full native configuration</option>
+              </select>
+            </div>
+            <p class="hint">Use custom session cards for per-peer BGP code that must stay in order. Additional BIRD 3 statements are for shared or top-level code such as filters and definitions. Full native mode gives you the whole configuration; it bypasses the guided export allow-list, so review native BGP export policies carefully.</p>
+            <div class="field" id="advancedStatementsField">
+              <label for="advancedStatements">Additional BIRD 3 statements</label>
+              <textarea class="advanced-config" id="advancedStatements" spellcheck="false" placeholder="# Add shared or top-level BIRD 3 statements here, such as filters, tables, templates, or definitions."></textarea>
+              <p class="hint">Appended after the guided configuration. Avoid redefining the router ID or protocols already generated by the form.</p>
+            </div>
+            <div class="field" id="nativeConfigField" hidden>
+              <label for="nativeConfig">Complete BIRD 3 configuration</label>
+              <textarea class="advanced-config" id="nativeConfig" spellcheck="false" placeholder="router id 192.0.2.1;&#10;protocol device { scan time 10; }"></textarea>
+              <p class="hint">This text becomes the complete output; guided form fields are ignored while Full native configuration is selected.</p>
+            </div>
+          </div>
+        </section>
+        <p class="error builder-only" id="validation" role="alert"></p>
+      </section>
+
+      <aside class="card output-card" id="preview" aria-label="Generated configuration">
+        <div class="output-head">
+          <div class="section-title">
+            <span class="section-icon" aria-hidden="true"><img class="icon" src="icons/code.svg" alt="" aria-hidden="true"></span>
+            <div><div class="eyebrow">Live preview</div><h2>Generated configuration</h2></div>
+          </div>
+          <div class="output-actions">
+            <button class="button" id="copyButton" type="button"><img class="icon" src="icons/copy.svg" alt="" aria-hidden="true">Copy</button>
+            <button class="button primary" id="downloadButton" type="button"><img class="icon" src="icons/download.svg" alt="" aria-hidden="true">Download .conf</button>
+          </div>
+        </div>
+        <div class="output-meta">
+          <span class="status" id="status">Configuration ready</span>
+          <span id="lineCount">0 lines</span>
+        </div>
+        <textarea class="code-area" id="output" aria-label="Editable generated BIRD configuration" spellcheck="false"></textarea>
+        <p class="footnote"><strong>Before deployment:</strong> review the generated policy and verify it with <code>bird -p -c bird.conf</code> on your target BIRD 3 installation.</p>
+      </aside>
+    </div>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
